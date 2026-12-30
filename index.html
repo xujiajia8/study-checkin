@@ -260,7 +260,7 @@
 
     .bottom {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
       flex-shrink: 0;
     }
@@ -439,6 +439,54 @@
     .history-item.canceled .history-count { color: var(--red); }
     .empty { color: var(--muted); text-align: center; padding: 28px 0; font-size: 13px; }
 
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #f5f7fb;
+    }
+    .auth-overlay[hidden] { display: none; }
+    .auth-card {
+      width: min(100%, 380px);
+      padding: 22px;
+      border-radius: 20px;
+      background: #fff;
+      border: 1px solid #dbeafe;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, .16);
+    }
+    .auth-card h2 { margin: 0 0 6px; font-size: 19px; color: #0f172a; }
+    .auth-card p { margin: 0 0 14px; color: #64748b; font-size: 12px; line-height: 1.5; }
+    .auth-card input {
+      width: 100%;
+      height: 42px;
+      margin-bottom: 10px;
+      padding: 0 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+      outline: none;
+    }
+    .auth-card input:focus { border-color: #2563eb; }
+    .auth-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    .auth-message { min-height: 18px; margin: 8px 0 0; color: #dc2626; font-size: 12px; }
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      max-width: 150px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.18);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .toast {
       position: fixed;
       left: 50%;
@@ -479,7 +527,7 @@
   </style>
 </head>
 <body>
-  <main class="app">
+  <main class="app" id="appMain" hidden>
     <section class="hero">
       <div class="hero-row">
         <div>
@@ -522,7 +570,6 @@
     <div class="bottom">
       <button class="ghost" id="monthBtn">本月统计</button>
       <button class="ghost" id="historyBtn">历史记录</button>
-      <button class="ghost" id="installBtn">添加桌面</button>
     </div>
   </main>
 
@@ -565,10 +612,26 @@
     </div>
   </div>
 
+  <div class="auth-overlay" id="authOverlay">
+    <div class="auth-card">
+      <h2>登录后同步打卡</h2>
+      <p>使用邮箱登录，记录会保存在云端；同一邮箱在新手机登录后可恢复。</p>
+      <input id="authEmail" type="email" autocomplete="email" placeholder="邮箱" />
+      <input id="authPassword" type="password" autocomplete="current-password" placeholder="密码" />
+      <div class="auth-actions">
+        <button class="ghost" id="registerBtn">注册</button>
+        <button class="primary" id="loginBtn">登录</button>
+      </div>
+      <p class="auth-message" id="authMessage"></p>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
     const STORAGE_KEY = 'studyHourCheckinWebV1';
+    const SUPABASE_URL = 'https://fqxatejkucqmwabmtgaa.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxeGF0ZWprdWNxbXdhYm10Z2FhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2MjcwMDYsImV4cCI6MjExNDIwMzAwNn0.xeJfRw1WykhsqGLEDLNvBx1Eom4fBX0Dmk3aKTREumM';
     const HISTORY_START_DATE = '2026-12-30';
     const MONTH_START_YEAR = 2026;
     const MONTH_START_MONTH = 11;
@@ -591,8 +654,7 @@
 
     function getRecords() {
       try {
-        localStorage.removeItem(STORAGE_KEY);
-        return {};
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
       } catch {
         return {};
       }
@@ -600,7 +662,322 @@
 
     function saveRecords(records) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      scheduleCloudSync(records);
     }
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function createSupabaseClient() {
+      if (!SUPABASE_URL.startsWith('https://') || SUPABASE_ANON_KEY.length <= 20) {
+        return null;
+      }
+      return {
+        auth: {
+          async signUp({ email, password }) {
+            const response = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/signup`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: SUPABASE_ANON_KEY
+              },
+              body: JSON.stringify({ email, password })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.msg || data.error_description || '注册失败');
+            return { data, error: null };
+          },
+          async signInWithPassword({ email, password }) {
+            const response = await fetchWithTimeout(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: SUPABASE_ANON_KEY
+              },
+              body: JSON.stringify({ email, password })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error_description || data.msg || '登录失败');
+            return { data: { user: data.user, session: data }, error: null };
+          },
+          async getSession() {
+            const token = localStorage.getItem('supabase_access_token');
+            const userRaw = localStorage.getItem('supabase_user');
+            if (!token || !userRaw) return { data: { session: null }, error: null };
+            return { data: { session: { access_token: token, user: JSON.parse(userRaw) } }, error: null };
+          },
+          async signOut() {
+            localStorage.removeItem('supabase_access_token');
+            localStorage.removeItem('supabase_user');
+            return { error: null };
+          },
+          onAuthStateChange() {
+            return { data: { subscription: { unsubscribe() {} } } };
+          }
+        },
+        from(table) {
+          const authToken = localStorage.getItem('supabase_access_token') || SUPABASE_ANON_KEY;
+          const headers = {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${authToken}`
+          };
+          return {
+            select(columns) {
+              return fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${table}?select=${encodeURIComponent(columns)}`, { headers })
+                .then(async (response) => {
+                  const data = await response.json();
+                  if (!response.ok) throw new Error(data.message || '读取云端数据失败');
+                  return { data, error: null };
+                });
+            },
+            upsert(rows, options = {}) {
+              const onConflict = options.onConflict ? `?on_conflict=${encodeURIComponent(options.onConflict)}` : '';
+              return fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${table}${onConflict}`, {
+                method: 'POST',
+                headers: {
+                  ...headers,
+                  Prefer: 'resolution=merge-duplicates,return=representation'
+                },
+                body: JSON.stringify(rows)
+              }).then(async (response) => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || '同步云端数据失败');
+                return { data, error: null };
+              });
+            }
+          };
+        }
+      };
+    }
+
+    let supabase = createSupabaseClient();
+    let currentUser = null;
+    let cloudSyncTimer = null;
+    let cloudSyncing = false;
+
+    function translateAuthError(error) {
+      const raw = error?.message || error?.error_description || String(error || '未知错误');
+      const text = raw.toLowerCase();
+
+      if (text.includes('email not confirmed')) {
+        return '邮箱尚未确认。请先到邮箱点击验证链接，或在 Supabase 后台关闭“确认邮箱”。';
+      }
+      if (text.includes('email rate limit exceeded') || text.includes('rate limit')) {
+        return '验证邮件发送次数已超限，请等待一段时间后再试，不要连续点击注册。';
+      }
+      if (text.includes('invalid login credentials')) {
+        return '邮箱或密码不正确，请检查后重试。';
+      }
+      if (text.includes('user already registered')) {
+        return '该邮箱已经注册，无需重复注册。请直接点击“登录”；如果密码正确，系统会自动登录。';
+      }
+      if (text.includes('password should be at least')) {
+        return '密码至少需要 6 位。';
+      }
+      if (text.includes('invalid email')) {
+        return '邮箱格式不正确，请检查邮箱地址。';
+      }
+      if (text.includes('networkerror') || text.includes('failed to fetch') || text.includes('aborted')) {
+        return '网络请求超时或无法连接，请检查网络后刷新重试。';
+      }
+      return `登录失败：${raw}`;
+    }
+
+    function setAuthMessage(text) {
+      $('authMessage').textContent = text || '';
+    }
+
+    function showAuthPanel() {
+      $('appMain').hidden = true;
+      $('authOverlay').hidden = false;
+      setAuthMessage('');
+    }
+
+    function hideAuthPanel() {
+      $('authOverlay').hidden = true;
+      $('appMain').hidden = false;
+    }
+
+    function showAuthPanelWithMessage(message) {
+      showAuthPanel();
+      setAuthMessage(message);
+    }
+
+    async function loadCloudRecords() {
+      if (!supabase || !currentUser) return;
+      const { data, error } = await supabase
+        .from('checkin_days')
+        .select('date, payload, updated_at')
+        .eq('user_id', currentUser.id);
+
+      if (error) throw error;
+      if (!Array.isArray(data)) return;
+
+      const cloud = {};
+      data.forEach((row) => {
+        if (row.date && row.payload && typeof row.payload === 'object') {
+          cloud[row.date] = row.payload;
+        }
+      });
+
+      const local = getRecords();
+      const merged = { ...cloud };
+      Object.keys(local).forEach((date) => {
+        if (!merged[date]) {
+          merged[date] = local[date];
+          return;
+        }
+        const localUpdated = local[date].updatedAt || '';
+        const cloudUpdated = data.find((row) => row.date === date)?.updated_at || '';
+        if (localUpdated > cloudUpdated) {
+          merged[date] = local[date];
+        }
+      });
+
+      saveRecordsLocalOnly(merged);
+      render();
+      scheduleCloudSync(merged);
+    }
+
+    function saveRecordsLocalOnly(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function scheduleCloudSync(records) {
+      if (!supabase || !currentUser) return;
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => syncCloudRecords(records), 700);
+    }
+
+    async function syncCloudRecords(records) {
+      if (!supabase || !currentUser || cloudSyncing) return;
+      cloudSyncing = true;
+      try {
+        const now = new Date().toISOString();
+        const rows = Object.keys(records)
+          .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+          .map((date) => ({
+            user_id: currentUser.id,
+            date,
+            payload: { ...records[date], updatedAt: now },
+            updated_at: now
+          }));
+
+        if (!rows.length) return;
+        const { error } = await supabase
+          .from('checkin_days')
+          .upsert(rows, { onConflict: 'user_id,date' });
+        if (error) throw error;
+      } catch (error) {
+        console.error(error);
+        showToast('云端同步失败，本地记录已保存');
+      } finally {
+        cloudSyncing = false;
+      }
+    }
+
+    async function handleAuth(mode) {
+      if (!supabase) {
+        showAuthPanelWithMessage('云端组件还没加载完成，请刷新页面后再试');
+        return;
+      }
+      const email = $('authEmail').value.trim();
+      const password = $('authPassword').value;
+      if (!email || password.length < 6) {
+        setAuthMessage('请输入邮箱，密码至少 6 位');
+        return;
+      }
+
+      const loginBtn = $('loginBtn');
+      const registerBtn = $('registerBtn');
+      loginBtn.disabled = true;
+      registerBtn.disabled = true;
+      setAuthMessage('处理中...');
+      try {
+        let request = mode === 'register'
+          ? supabase.auth.signUp({ email, password })
+          : supabase.auth.signInWithPassword({ email, password });
+
+        let { data, error } = await request;
+        if (error && mode === 'register' && (
+          error.message?.toLowerCase().includes('already registered') ||
+          error.message?.toLowerCase().includes('user already exists')
+        )) {
+          setAuthMessage('该邮箱已经注册，正在使用当前密码自动登录...');
+          request = supabase.auth.signInWithPassword({ email, password });
+          ({ data, error } = await request);
+        }
+        if (error) throw error;
+      if (mode === 'register' && !data.session) {
+        setAuthMessage('注册成功，但邮箱还需要确认。请先在 Supabase 关闭邮箱确认，或去邮箱点击确认链接。');
+        return;
+      }
+      if (!data.session?.access_token || !data.user) {
+        setAuthMessage('注册成功，但没有返回登录会话，请稍后直接点登录。');
+        return;
+      }
+        localStorage.setItem('supabase_access_token', data.session.access_token);
+        localStorage.setItem('supabase_refresh_token', data.session.refresh_token || '');
+        localStorage.setItem('supabase_user', JSON.stringify(data.user));
+        currentUser = data.user;
+        hideAuthPanel();
+        await loadCloudRecords();
+        showToast(mode === 'register' ? '已自动登录' : '登录成功，已同步');
+      } catch (error) {
+        setAuthMessage(translateAuthError(error));
+      } finally {
+        loginBtn.disabled = false;
+        registerBtn.disabled = false;
+      }
+    }
+
+    $('loginBtn').addEventListener('click', () => handleAuth('login'));
+    $('registerBtn').addEventListener('click', () => handleAuth('register'));
+
+    async function initAuth() {
+      showAuthPanel();
+      if (!supabase) {
+        supabase = createSupabaseClient();
+      }
+      if (!supabase) {
+        setAuthMessage('云端组件还没加载完成，请刷新页面后再试');
+        return;
+      }
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        currentUser = data.session?.user || null;
+        if (!currentUser) {
+          setAuthMessage('');
+          return;
+        }
+        await loadCloudRecords();
+        hideAuthPanel();
+      } catch (error) {
+        console.error(error);
+        setAuthMessage('云端连接失败，请检查网络后重试');
+      }
+    }
+
+    window.addEventListener('storage', async (event) => {
+      if (event.key !== 'supabase_access_token') return;
+      const { data } = await supabase.auth.getSession();
+      currentUser = data.session?.user || null;
+      if (currentUser) {
+        await loadCloudRecords();
+        hideAuthPanel();
+      } else {
+        showAuthPanel();
+      }
+    });
 
     function getSlots() {
       const slots = [];
@@ -943,6 +1320,7 @@
     }
 
     function toggleSlot(hour) {
+      if ($('authOverlay') && !$('authOverlay').hidden) return;
       const key = dateKey();
       const records = getRecords();
       if (!records[key]) records[key] = { slots: {}, note: '' };
@@ -1046,8 +1424,6 @@
       $('historyModal').classList.add('show');
     });
 
-    $('installBtn').addEventListener('click', showInstallHelp);
-
     $('monthBtn').addEventListener('click', () => {
       monthOffset = 0;
       renderMonth(getRecords());
@@ -1097,15 +1473,6 @@
 
     let currentDateKey = dateKey();
 
-    function showInstallHelp() {
-      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const help = isIOS
-        ? '请点击 Safari 底部的分享按钮（方框向上箭头），在菜单中选择“添加到主屏幕”。如果菜单里没有该选项，请先把文件上传到任意网页托管，再通过 https 链接打开。'
-        : '请在浏览器菜单中选择“添加到主屏幕”或“安装应用”。本地文件在部分浏览器中不支持安装。';
-      showToast(help);
-    }
-
     function updateClockOnly() {
       const now = new Date();
       $('clockText').textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
@@ -1121,7 +1488,17 @@
       }
     }
 
-    render();
+    showAuthPanel();
+    try {
+      render();
+    } catch (error) {
+      console.error(error);
+      $('dateText').textContent = '页面初始化失败';
+      $('clockText').textContent = '';
+      $('slotGrid').innerHTML = '<div class="empty">请刷新页面；如仍失败，请把浏览器控制台错误发给我。</div>';
+    }
+    updateClockOnly();
+    setTimeout(initAuth, 300);
     setInterval(updateClockOnly, 1000);
     setInterval(checkDateChange, 30000);
     document.addEventListener('visibilitychange', () => {
