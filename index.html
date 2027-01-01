@@ -380,8 +380,8 @@
   <div class="login-box">
     <div class="login-title">每日学习打卡</div>
     <div class="login-subtitle">登录后进入打卡主页</div>
-    <input type="email" id="email" placeholder="账户" value="1823738730@qq.com">
-    <input type="password" id="password" placeholder="密码" value="Woaini1314*">
+    <input type="email" id="email" placeholder="邮箱" autocomplete="username">
+    <input type="password" id="password" placeholder="密码" autocomplete="current-password">
     <button id="loginBtn">登录 / 注册</button>
   </div>
 </div>
@@ -611,34 +611,87 @@ function readAllLocal() {
   return result;
 }
 
+// 获取有效登录会话；access_token 过期时自动使用 refresh_token 刷新
+async function getValidSession() {
+  if (!currentUser) return null;
+  const expiresAt = Number(currentUser.expires_at || 0);
+  const isExpiredSoon = !currentUser.access_token ||
+    (expiresAt && expiresAt * 1000 < Date.now() + 60_000);
+
+  if (!isExpiredSoon) return currentUser;
+  if (!currentUser.refresh_token) {
+    currentUser = null;
+    localStorage.removeItem("sb_token");
+    throw new Error("登录已过期，请重新登录");
+  }
+
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_ANON_KEY
+    },
+    body: JSON.stringify({ refresh_token: currentUser.refresh_token })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    currentUser = null;
+    localStorage.removeItem("sb_token");
+    throw new Error(data.msg || data.message || data.error_description || "登录已过期，请重新登录");
+  }
+
+  currentUser = { ...currentUser, ...data };
+  currentUser.expires_at = data.expires_at ||
+    Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+  localStorage.setItem("sb_token", JSON.stringify(currentUser));
+  return currentUser;
+}
+
+async function cloudRequest(path, options = {}) {
+  const session = await getValidSession();
+  if (!session) throw new Error("请先登录");
+  const headers = {
+    "apikey": SUPABASE_ANON_KEY,
+    "Authorization": `Bearer ${session.access_token}`,
+    ...(options.headers || {})
+  };
+  let res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+
+  // 若服务端仍返回 401，再刷新一次令牌并重试
+  if (res.status === 401 && currentUser?.refresh_token) {
+    const oldToken = currentUser.access_token;
+    currentUser.expires_at = 0;
+    const fresh = await getValidSession();
+    if (fresh.access_token !== oldToken) {
+      res = await fetch(`${SUPABASE_URL}${path}`, {
+        ...options,
+        headers: { ...headers, "Authorization": `Bearer ${fresh.access_token}` }
+      });
+    }
+  }
+  return res;
+}
+
 async function loadAllRecords() {
   allData = readAllLocal();
-  allData[currentDate] = dayData;
-
   if (!currentUser) return;
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/checkin_days?user_id=eq.${currentUser.id}&select=date,payload`,
-      {
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${currentUser.access_token}`
-        }
-      }
+    const res = await cloudRequest(
+      `/rest/v1/checkin_days?select=date,payload&order=date.asc`
     );
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(await res.text());
     const rows = await res.json();
     if (!Array.isArray(rows)) return;
     rows.forEach(row => {
       if (!row.date || !row.payload) return;
-      if (row.date === currentDate) {
-        if (!Object.keys(dayData).length) allData[row.date] = row.payload;
-      } else if (!allData[row.date] || !Object.keys(allData[row.date]).length) {
-        allData[row.date] = row.payload;
-      }
+      // 云端记录优先用于已存在的云端日期；本地独有日期保留，避免离线数据丢失
+      allData[row.date] = row.payload;
+      localStorage.setItem(`checkin_${row.date}`, JSON.stringify(row.payload));
     });
+    if (currentDate && allData[currentDate]) dayData = allData[currentDate];
   } catch (e) {
-    console.error(e);
+    console.error("读取云端历史失败：", e);
+    showToast(`云端读取失败：${e.message}`);
   }
 }
 
@@ -764,42 +817,42 @@ function renderHistoryView(offset) {
 }
 
 async function saveDayToCloud() {
-  allData[currentDate] = dayData;
+  allData[currentDate] = { ...dayData };
   localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
 
   if (!currentUser) {
-    showToast("仅保存在本地");
+    showToast("已保存在本地；登录后可同步云端");
     return;
   }
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/checkin_days`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "apikey": SUPABASE_ANON_KEY,
-        "Authorization": `Bearer ${currentUser.access_token}`,
-        "Prefer": "resolution=merge-duplicates"
-      },
-      body: JSON.stringify({
-        user_id: currentUser.id,
-        date: currentDate,
-        payload: dayData,
-        updated_at: new Date().toISOString()
-      })
-    });
+    const res = await cloudRequest(
+      `/rest/v1/checkin_days?on_conflict=user_id,date`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates,return=minimal"
+        },
+        body: JSON.stringify({
+          user_id: currentUser.id,
+          date: currentDate,
+          payload: dayData
+        })
+      }
+    );
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || "云端保存失败");
+      const detail = await res.text();
+      throw new Error(`HTTP ${res.status}: ${detail}`);
     }
     showToast("云端同步成功");
   } catch (e) {
-    showToast("云端失败，已存本地");
+    console.error("云端保存失败：", e);
+    showToast(`云端保存失败，已保存在本地：${e.message}`);
   }
 }
 
 async function loadDayFromCloud() {
   currentDate = todayKey();
-
   const local = localStorage.getItem(`checkin_${currentDate}`);
   dayData = local ? JSON.parse(local) : {};
   allData[currentDate] = dayData;
@@ -808,28 +861,27 @@ async function loadDayFromCloud() {
 
   if (!currentUser) return;
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/checkin_days?user_id=eq.${currentUser.id}&date=eq.${currentDate}&select=payload`,
-      {
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${currentUser.access_token}`
-        }
-      }
+    const res = await cloudRequest(
+      `/rest/v1/checkin_days?select=payload&date=eq.${currentDate}&limit=1`
     );
-    if (!res.ok) throw new Error("读取失败");
-    const data = await res.json();
-    if (data.length > 0 && data[0].payload) {
-      if (!Object.keys(dayData).length) {
-        dayData = data[0].payload;
-        localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
-        allData[currentDate] = dayData;
-      }
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    const rows = await res.json();
+    if (rows.length && rows[0].payload) {
+      const cloudData = rows[0].payload;
+      // 两端记录合并：云端与本地同一小时冲突时以云端为准
+      dayData = { ...dayData, ...cloudData };
+      allData[currentDate] = dayData;
+      localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
+      // 合并后回写，补齐本地离线打卡
+      await saveDayToCloud();
+    } else if (Object.keys(dayData).length) {
+      await saveDayToCloud();
     }
     renderHours();
     updateSummary();
   } catch (e) {
-    showToast("云端读取失败");
+    console.error("云端读取失败：", e);
+    showToast(`云端读取失败：${e.message}`);
   }
 }
 
@@ -837,49 +889,46 @@ async function loginOrRegister() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   if (!email || !password) {
-    showToast("请输入账户和密码");
+    showToast("请输入邮箱和密码");
     return;
   }
+  const loginBtn = document.getElementById("loginBtn");
+  loginBtn.disabled = true;
+  loginBtn.textContent = "正在登录...";
   try {
-    let res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY },
       body: JSON.stringify({ email, password })
     });
-    let data = await res.json();
-    if (!res.ok && data.error === "invalid_credentials") {
-      res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY },
-        body: JSON.stringify({ email, password })
-      });
-      data = await res.json();
-    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.msg || data.error_description || data.error || "登录失败");
+      throw new Error(data.msg || data.message || data.error_description || data.error || "登录失败；如未注册，请先在 Supabase 注册账户");
     }
-    if (!data.access_token) {
-      throw new Error("注册成功，请先确认邮箱");
-    }
-    currentUser = data;
-    localStorage.setItem("sb_token", JSON.stringify(data));
-    document.getElementById("userEmail").textContent = email;
-
+    if (!data.access_token) throw new Error("未取得登录令牌，请检查邮箱验证设置");
+    currentUser = {
+      ...data,
+      expires_at: data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)
+    };
+    localStorage.setItem("sb_token", JSON.stringify(currentUser));
+    document.getElementById("userEmail").textContent = currentUser.user?.email || email;
     enterMain();
     updateClock();
     await loadDayFromCloud();
     await loadAllRecords();
-    showToast("登录成功");
+    showToast("登录成功，云端数据已同步");
   } catch (e) {
+    console.error("登录失败：", e);
     showToast(e.message);
+  } finally {
+    loginBtn.disabled = false;
+    loginBtn.textContent = "登录";
   }
 }
 
 function logout() {
   currentUser = null;
   localStorage.removeItem("sb_token");
-  document.getElementById("email").value = "1823738730@qq.com";
-  document.getElementById("password").value = "Woaini1314*";
   exitToLogin();
   showToast("已退出");
 }
@@ -889,13 +938,41 @@ async function restoreLogin() {
   if (!saved) return;
   try {
     currentUser = JSON.parse(saved);
-    document.getElementById("userEmail").textContent = currentUser.email || "已登录";
+    await getValidSession();
+    document.getElementById("userEmail").textContent =
+      currentUser.user?.email || currentUser.email || "已登录";
     enterMain();
     updateClock();
     await loadDayFromCloud();
     await loadAllRecords();
-  } catch {
+  } catch (e) {
+    console.error("恢复登录失败：", e);
+    currentUser = null;
     localStorage.removeItem("sb_token");
+    exitToLogin();
+    showToast(e.message || "登录状态失效，请重新登录");
+  }
+}
+
+// 网络恢复时，将本地尚存的日期记录逐日同步到云端
+async function syncLocalRecords() {
+  if (!currentUser || !navigator.onLine) return;
+  const localRecords = readAllLocal();
+  for (const [date, payload] of Object.entries(localRecords)) {
+    try {
+      const res = await cloudRequest(`/rest/v1/checkin_days?on_conflict=user_id,date`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates,return=minimal"
+        },
+        body: JSON.stringify({ user_id: currentUser.id, date, payload })
+      });
+      if (!res.ok) console.error(`同步 ${date} 失败：`, await res.text());
+    } catch (e) {
+      console.error(`同步 ${date} 异常：`, e);
+      break;
+    }
   }
 }
 
@@ -975,6 +1052,7 @@ document.getElementById("infoContent").addEventListener("click", e => {
 exitToLogin();
 restoreLogin();
 setInterval(updateClock, 1000);
+window.addEventListener("online", syncLocalRecords);
 </script>
 
 </body>
