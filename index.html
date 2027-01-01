@@ -354,8 +354,8 @@
   <div class="login-box">
     <div class="login-title">每日学习打卡</div>
     <div class="login-subtitle">登录后进入打卡主页</div>
-    <input type="email" id="email" placeholder="输入邮箱">
-    <input type="password" id="password" placeholder="输入密码">
+    <input type="email" id="email" placeholder="账户" value="1823738730@qq.com">
+    <input type="password" id="password" placeholder="密码" value="Woaini1314*">
     <button id="loginBtn">登录 / 注册</button>
   </div>
 </div>
@@ -793,7 +793,7 @@ async function loginOrRegister() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   if (!email || !password) {
-    showToast("请输入邮箱和密码");
+    showToast("请输入账户和密码");
     return;
   }
   try {
@@ -834,8 +834,8 @@ async function loginOrRegister() {
 function logout() {
   currentUser = null;
   localStorage.removeItem("sb_token");
-  document.getElementById("email").value = "";
-  document.getElementById("password").value = "";
+  document.getElementById("email").value = "1823738730@qq.com";
+  document.getElementById("password").value = "Woaini1314*";
   exitToLogin();
   showToast("已退出");
 }
@@ -865,6 +865,10 @@ document.getElementById("typeList").addEventListener("click", e => {
   if (!btn) return;
   selectedType = btn.dataset.type;
   updateTypeButtons();
+
+  if (!isCancelMode) {
+    document.getElementById("studyContent").value = selectedType;
+  }
 });
 
 document.getElementById("saveModal").onclick = async () => {
