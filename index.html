@@ -834,7 +834,7 @@ async function saveDayToCloud() {
           "Prefer": "resolution=merge-duplicates,return=minimal"
         },
         body: JSON.stringify({
-          user_id: currentUser.id,
+          user_id: currentUser.user.id,
           date: currentDate,
           payload: dayData
         })
@@ -966,7 +966,7 @@ async function syncLocalRecords() {
           "Content-Type": "application/json",
           "Prefer": "resolution=merge-duplicates,return=minimal"
         },
-        body: JSON.stringify({ user_id: currentUser.id, date, payload })
+        body: JSON.stringify({ user_id: currentUser.user.id, date, payload })
       });
       if (!res.ok) console.error(`同步 ${date} 失败：`, await res.text());
     } catch (e) {
