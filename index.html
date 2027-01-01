@@ -131,13 +131,14 @@
     background: #fff;
     border: 1px solid #e5e7eb;
     border-radius: 9px;
-    padding: 6px 4px;
+    padding: 5px 3px;
     text-align: center;
     display: flex;
     flex-direction: column;
     justify-content: center;
     cursor: pointer;
     min-width: 0;
+    overflow: hidden;
   }
   .card.done {
     background: #dcfce7;
@@ -154,6 +155,18 @@
     color: #6b7280;
   }
   .card.done .state { color: #15803d; }
+  .card .card-content {
+    margin-top: 2px;
+    font-size: 9px;
+    color: #166534;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-all;
+  }
 
   .bottom {
     display: flex;
@@ -206,6 +219,19 @@
     padding: 14px;
   }
   .modal h3 { margin-bottom: 8px; font-size: 16px; }
+  .modal .old-content {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    border-radius: 8px;
+    padding: 8px;
+    font-size: 13px;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    word-break: break-all;
+    max-height: 120px;
+    overflow: auto;
+  }
   .modal textarea {
     width: 100%;
     padding: 9px;
@@ -281,7 +307,6 @@
     margin-bottom: 8px;
     line-height: 1.6;
   }
-  .msum .mtypes-all { color: #2563eb; }
 
   .mrow {
     border-bottom: 1px solid #f0f1f3;
@@ -308,6 +333,7 @@
   }
   .mtypes span { margin-right: 8px; white-space: nowrap; }
   .mtypes .tname { color: #9ca3af; }
+  .mtypes .tpct { color: #2563eb; font-weight: 600; margin-left: 4px; }
 
   .hswitch {
     display: flex;
@@ -401,6 +427,7 @@
       <button type="button" class="type-btn" data-type="看语法视频">看语法视频</button>
       <button type="button" class="type-btn" data-type="其他">其他</button>
     </div>
+    <div class="old-content" id="oldContent" style="display:none;"></div>
     <textarea id="studyContent" placeholder="填写学习内容"></textarea>
     <div class="modal-buttons">
       <button class="cancel-btn" id="cancelModal">取消</button>
@@ -488,14 +515,31 @@ function updateClock() {
     `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 ${WEEK[now.getDay()]}`;
 }
 
+function getRecordText(item) {
+  if (!item) return "";
+  if (typeof item === "string") return item;
+  const type = item.type || "";
+  const content = item.content || "";
+  if (type && content === type) return type;
+  if (type) return `${type}：${content}`;
+  return content;
+}
+
 function renderHours() {
   const grid = document.getElementById("hourGrid");
   grid.innerHTML = "";
   HOURS.forEach(h => {
-    const done = !!dayData[h];
+    const item = dayData[h];
+    const done = !!item;
     const div = document.createElement("div");
     div.className = "card" + (done ? " done" : "");
-    div.innerHTML = `<div class="hour">${h}</div><div class="state">${done ? "已打卡" : "未打卡"}</div>`;
+
+    const content = getRecordText(item);
+    div.innerHTML = `
+      <div class="hour">${h}</div>
+      <div class="state">${done ? "已打卡" : "未打卡"}</div>
+      ${done ? `<div class="card-content">${content}</div>` : ""}
+    `;
     div.onclick = () => openModal(h);
     grid.appendChild(div);
   });
@@ -520,18 +564,31 @@ function openModal(hour) {
   selectedHour = hour;
   document.getElementById("modalMask").style.display = "flex";
 
+  const oldBox = document.getElementById("oldContent");
+  const textarea = document.getElementById("studyContent");
+
   if (dayData[hour]) {
     isCancelMode = true;
     document.getElementById("modalTitle").textContent = "取消打卡";
-    selectedType = dayData[hour].type || "其他";
-    document.getElementById("studyContent").value = dayData[hour].content || "";
-    document.getElementById("studyContent").placeholder = "请填写取消原因";
+
+    const oldItem = dayData[hour];
+    selectedType = oldItem.type || "其他";
+
+    oldBox.style.display = "block";
+    oldBox.textContent = `原学习内容：${getRecordText(oldItem) || "无"}`;
+
+    textarea.value = "";
+    textarea.placeholder = "请填写取消原因";
   } else {
     isCancelMode = false;
     document.getElementById("modalTitle").textContent = "填写学习内容";
     selectedType = "背单词";
-    document.getElementById("studyContent").value = "";
-    document.getElementById("studyContent").placeholder = "填写学习内容";
+
+    oldBox.style.display = "none";
+    oldBox.textContent = "";
+
+    textarea.value = "";
+    textarea.placeholder = "填写学习内容";
   }
   updateTypeButtons();
 }
@@ -608,11 +665,16 @@ function countByType(rec) {
   return map;
 }
 
-function typeText(map) {
+function formatPercent(part, whole) {
+  if (!whole) return "0%";
+  return Math.round(part / whole * 100) + "%";
+}
+
+function dayTypeText(map, total) {
   const names = Object.keys(map);
   if (!names.length) return "";
   return names
-    .map(n => `<span><span class="tname">${n}</span> ${map[n]}小时</span>`)
+    .map(n => `<span><span class="tname">${n}</span> ${map[n]}小时 <span class="tpct">${formatPercent(map[n], total)}</span></span>`)
     .join("");
 }
 
@@ -626,7 +688,6 @@ function renderMonthView() {
 
   let totalHours = 0;
   let metDays = 0;
-  const monthType = {};
   let rows = "";
 
   for (let d = 1; d <= maxDay; d++) {
@@ -639,9 +700,6 @@ function renderMonthView() {
     if (met) metDays++;
 
     const dayTypes = countByType(rec);
-    Object.keys(dayTypes).forEach(t => {
-      monthType[t] = (monthType[t] || 0) + dayTypes[t];
-    });
 
     rows += `
       <div class="mrow${key === today ? " today" : ""}">
@@ -650,11 +708,10 @@ function renderMonthView() {
           <span class="mh">${hours} 小时</span>
           <span class="${met ? "ok" : "no"}">${met ? "已达标" : "未达标"}</span>
         </div>
-        ${hours ? `<div class="mtypes">${typeText(dayTypes)}</div>` : ""}
+        ${hours ? `<div class="mtypes">${dayTypeText(dayTypes, hours)}</div>` : ""}
       </div>`;
   }
 
-  const monthTypeText = typeText(monthType);
   const nextDisabled = isCurrentMonth() ? "disabled" : "";
 
   openInfo("月统计", `
@@ -663,10 +720,7 @@ function renderMonthView() {
       <span class="mnav-title">${y}年${m + 1}月</span>
       <button class="mnav-btn" data-nav="next" ${nextDisabled}>›</button>
     </div>
-    <div class="msum">
-      本月累计 ${totalHours} 小时 · 达标 ${metDays} 天 / ${maxDay} 天
-      ${monthTypeText ? `<div class="mtypes-all">${monthTypeText}</div>` : ""}
-    </div>
+    <div class="msum">本月累计 ${totalHours} 小时 · 达标 ${metDays} 天 / ${maxDay} 天</div>
     <div>${rows}</div>
   `);
 }
@@ -686,17 +740,7 @@ function renderHistoryView(offset) {
       const item = rec[h];
       if (!item) return;
 
-      const type = typeof item === "string" ? "" : (item.type || "");
-      const content = typeof item === "string" ? item : (item.content || "");
-
-      let displayText;
-      if (type && content === type) {
-        displayText = type;
-      } else if (type) {
-        displayText = `${type}：${content || "—"}`;
-      } else {
-        displayText = content || "—";
-      }
+      const displayText = getRecordText(item);
 
       items += `
         <div class="hitem">
