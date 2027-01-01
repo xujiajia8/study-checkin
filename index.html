@@ -6,107 +6,32 @@
 <title>每日学习打卡</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: #f5f7fb;
     color: #1f2937;
-    padding: 12px;
-    max-width: 480px;
+    padding: 6px;
+    max-width: 520px;
     margin: 0 auto;
-  }
-  .header {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #fff;
-    border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 12px;
-  }
-  .header-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .title { font-size: 22px; font-weight: 700; }
-  .time { font-size: 14px; opacity: 0.9; }
-  .status {
-    background: rgba(255,255,255,0.2);
-    padding: 6px 10px;
-    border-radius: 999px;
-    font-size: 14px;
-  }
-  .date { margin-top: 6px; font-size: 15px; }
-  .progress-text { margin-top: 10px; font-size: 17px; font-weight: 600; }
-  .progress-bar {
-    height: 8px;
-    background: rgba(255,255,255,0.25);
-    border-radius: 999px;
-    margin-top: 8px;
     overflow: hidden;
   }
-  .progress-fill {
-    height: 100%;
-    background: #fff;
-    width: 0%;
-    transition: width .3s;
-  }
-  .section-title {
+
+  /* 登录页 */
+  #loginPage {
+    height: 100vh;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 14px 4px 8px;
-    font-size: 17px;
-    font-weight: 700;
-  }
-  .hint { font-size: 13px; color: #6b7280; font-weight: 400; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-  }
-  .card {
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    padding: 14px 8px;
-    text-align: center;
-    min-height: 82px;
-    cursor: pointer;
-  }
-  .card.done {
-    background: #dcfce7;
-    border-color: #22c55e;
-  }
-  .card .hour {
-    font-size: 16px;
-    font-weight: 700;
-  }
-  .card .state {
-    margin-top: 6px;
-    font-size: 13px;
-    color: #6b7280;
-  }
-  .card.done .state { color: #15803d; }
-  .bottom {
-    display: flex;
-    gap: 10px;
-    margin-top: 14px;
-  }
-  .btn {
-    flex: 1;
-    background: #fff;
-    border: 1px solid #d1d5db;
-    border-radius: 12px;
-    padding: 14px;
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
+    flex-direction: column;
+    justify-content: center;
   }
   .login-box {
     background: #fff;
     border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 12px;
+    padding: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
   }
+  .login-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .login-subtitle { font-size: 13px; color: #6b7280; margin-bottom: 14px; }
   .login-box input {
     width: 100%;
     padding: 12px;
@@ -126,34 +51,150 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .user-info {
+
+  /* 主页：严格一屏 */
+  #mainContent {
+    display: none;
+    height: calc(100vh - 12px);
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .header {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    border-radius: 12px;
+    padding: 8px 10px;
+    flex: 0 0 auto;
+  }
+  .header-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 10px;
-    font-size: 14px;
   }
+  .title { font-size: 17px; font-weight: 700; }
+  .time { font-size: 12px; opacity: 0.9; }
+  .date { margin-top: 2px; font-size: 12px; }
+  .status {
+    display: inline-block;
+    margin-top: 4px;
+    background: rgba(255,255,255,0.2);
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+  .progress-text { margin-top: 4px; font-size: 13px; font-weight: 600; }
+  .progress-bar {
+    height: 6px;
+    background: rgba(255,255,255,0.25);
+    border-radius: 999px;
+    margin-top: 5px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #fff;
+    width: 0%;
+    transition: width .3s;
+  }
+
+  .user-bar {
+    background: #fff;
+    border-radius: 10px;
+    padding: 6px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex: 0 0 auto;
+  }
+  .user-email { font-size: 12px; color: #374151; }
   .logout {
     background: #fee2e2;
     color: #b91c1c;
     border: none;
-    padding: 6px 10px;
-    border-radius: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    cursor: pointer;
   }
+
+  .section-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
+  .hint { font-size: 11px; color: #6b7280; font-weight: 400; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(6, 1fr);
+    gap: 5px;
+    flex: 1;
+    min-height: 0;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 4px 2px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .card.done {
+    background: #dcfce7;
+    border-color: #22c55e;
+  }
+  .card .hour {
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .card .state {
+    margin-top: 2px;
+    font-size: 10px;
+    color: #6b7280;
+  }
+  .card.done .state { color: #15803d; }
+
+  .bottom {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .btn {
+    flex: 1;
+    background: #fff;
+    border: 1px solid #d1d5db;
+    border-radius: 9px;
+    padding: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   .toast {
     position: fixed;
     left: 50%;
-    bottom: 20px;
+    bottom: 10px;
     transform: translateX(-50%);
     background: #111827;
     color: #fff;
-    padding: 10px 14px;
-    border-radius: 10px;
-    font-size: 14px;
-    max-width: 90%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    max-width: 92%;
     text-align: center;
     z-index: 99;
   }
+
   .modal-mask {
     position: fixed;
     inset: 0;
@@ -165,96 +206,84 @@
   }
   .modal {
     background: #fff;
-    width: 90%;
-    max-width: 420px;
-    border-radius: 14px;
-    padding: 16px;
+    width: 92%;
+    max-width: 400px;
+    max-height: 85vh;
+    overflow: auto;
+    border-radius: 12px;
+    padding: 14px;
   }
-  .modal h3 { margin-bottom: 10px; }
+  .modal h3 { margin-bottom: 8px; font-size: 16px; }
   .modal textarea, .modal select {
     width: 100%;
-    padding: 10px;
+    padding: 9px;
     border: 1px solid #d1d5db;
     border-radius: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     font-size: 16px;
   }
-  .modal textarea { min-height: 80px; }
-  .modal-buttons {
-    display: flex;
-    gap: 10px;
-  }
+  .modal textarea { min-height: 70px; }
+  .modal-buttons { display: flex; gap: 8px; }
   .modal-buttons button {
     flex: 1;
-    padding: 10px;
+    padding: 9px;
     border: none;
     border-radius: 8px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
   }
   .save-btn { background: #2563eb; color: #fff; }
   .cancel-btn { background: #f3f4f6; }
-  .panel {
-    background: #fff;
-    border-radius: 14px;
-    padding: 16px;
-    margin-top: 12px;
-    display: none;
-  }
-  .panel h3 { margin-bottom: 10px; }
   .record-item {
-    padding: 8px 0;
+    padding: 6px 0;
     border-bottom: 1px solid #eee;
-    font-size: 14px;
+    font-size: 13px;
   }
 </style>
 </head>
 <body>
 
-<div class="header">
-  <div class="header-top">
-    <div class="title">每日学习打卡</div>
-    <div class="time" id="currentTime">--:--:--</div>
-  </div>
-  <div class="date" id="currentDate">加载中...</div>
-  <div class="status" id="statusText">未达标 0/8</div>
-  <div class="progress-text" id="progressText">距达标还差 8 小时</div>
-  <div class="progress-bar">
-    <div class="progress-fill" id="progressFill"></div>
+<div id="loginPage">
+  <div class="login-box">
+    <div class="login-title">每日学习打卡</div>
+    <div class="login-subtitle">登录后进入打卡主页</div>
+    <input type="email" id="email" placeholder="输入邮箱">
+    <input type="password" id="password" placeholder="输入密码">
+    <button id="loginBtn">登录 / 注册</button>
   </div>
 </div>
 
-<div id="loginArea" class="login-box">
-  <div class="user-info">
-    <span id="userEmail">未登录</span>
-    <button class="logout" id="logoutBtn" style="display:none">退出</button>
+<div id="mainContent">
+  <div class="header">
+    <div class="header-top">
+      <div class="title">每日学习打卡</div>
+      <div class="time" id="currentTime">--:--:--</div>
+    </div>
+    <div class="date" id="currentDate">加载中...</div>
+    <div class="status" id="statusText">未达标 0/8</div>
+    <div class="progress-text" id="progressText">距达标还差 8 小时</div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
   </div>
-  <input type="email" id="email" placeholder="输入邮箱">
-  <input type="password" id="password" placeholder="输入密码">
-  <button id="loginBtn">登录 / 注册</button>
-</div>
 
-<div class="section-title">
-  <span>按小时打卡</span>
-  <span class="hint">点击卡片打卡</span>
-</div>
+  <div class="user-bar">
+    <span class="user-email" id="userEmail">已登录</span>
+    <button class="logout" id="logoutBtn">退出</button>
+  </div>
 
-<div class="grid" id="hourGrid"></div>
+  <div class="section-title">
+    <span>按小时打卡</span>
+    <span class="hint">点击卡片</span>
+  </div>
 
-<div class="bottom">
-  <button class="btn" id="monthBtn">本月统计</button>
-  <button class="btn" id="historyBtn">历史记录</button>
-</div>
+  <div class="grid" id="hourGrid"></div>
 
-<div class="panel" id="monthPanel">
-  <h3>本月统计</h3>
-  <div id="monthContent"></div>
-</div>
-
-<div class="panel" id="historyPanel">
-  <h3>历史记录</h3>
-  <div id="historyContent"></div>
+  <div class="bottom">
+    <button class="btn" id="monthBtn">本月统计</button>
+    <button class="btn" id="historyBtn">历史记录</button>
+  </div>
 </div>
 
 <div class="modal-mask" id="modalMask">
@@ -275,6 +304,16 @@
   </div>
 </div>
 
+<div class="modal-mask" id="infoModal">
+  <div class="modal">
+    <h3 id="infoTitle">统计</h3>
+    <div id="infoContent"></div>
+    <div class="modal-buttons" style="margin-top:10px">
+      <button class="save-btn" id="closeInfo">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" style="display:none"></div>
 
 <script>
@@ -282,30 +321,12 @@ const SUPABASE_URL = "https://fqxatejkucqmwabmtgaa.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxeGF0ZWprdWNxbXdhYm10Z2FhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2MjcwMDYsImV4cCI6MjExNDIwMzAwNn0.xeJfRw1WykhsqGLEDLNvBx1Eom4fBX0Dmk3aKTREumM";
 
 const HOURS = [
-  "00:00-01:00",
-  "01:00-02:00",
-  "02:00-03:00",
-  "03:00-04:00",
-  "04:00-05:00",
-  "05:00-06:00",
-  "06:00-07:00",
-  "07:00-08:00",
-  "08:00-09:00",
-  "09:00-10:00",
-  "10:00-11:00",
-  "11:00-12:00",
-  "12:00-13:00",
-  "13:00-14:00",
-  "14:00-15:00",
-  "15:00-16:00",
-  "16:00-17:00",
-  "17:00-18:00",
-  "18:00-19:00",
-  "19:00-20:00",
-  "20:00-21:00",
-  "21:00-22:00",
-  "22:00-23:00",
-  "23:00-00:00"
+  "00:00-01:00","01:00-02:00","02:00-03:00","03:00-04:00",
+  "04:00-05:00","05:00-06:00","06:00-07:00","07:00-08:00",
+  "08:00-09:00","09:00-10:00","10:00-11:00","11:00-12:00",
+  "12:00-13:00","13:00-14:00","14:00-15:00","15:00-16:00",
+  "16:00-17:00","17:00-18:00","18:00-19:00","19:00-20:00",
+  "20:00-21:00","21:00-22:00","22:00-23:00","23:00-00:00"
 ];
 
 const TARGET = 8;
@@ -319,22 +340,30 @@ function showToast(msg) {
   t.textContent = msg;
   t.style.display = "block";
   clearTimeout(t.timer);
-  t.timer = setTimeout(() => t.style.display = "none", 4000);
+  t.timer = setTimeout(() => t.style.display = "none", 3000);
+}
+
+function enterMain() {
+  document.getElementById("loginPage").style.display = "none";
+  document.getElementById("mainContent").style.display = "flex";
+}
+
+function exitToLogin() {
+  document.getElementById("loginPage").style.display = "flex";
+  document.getElementById("mainContent").style.display = "none";
 }
 
 function todayKey() {
   const d = new Date();
-  const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
 function updateClock() {
   const now = new Date();
   document.getElementById("currentTime").textContent =
     now.toLocaleTimeString("zh-CN", { hour12: false });
-
   const week = ["周日","周一","周二","周三","周四","周五","周六"];
   document.getElementById("currentDate").textContent =
     `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 ${week[now.getDay()]}`;
@@ -343,15 +372,11 @@ function updateClock() {
 function renderHours() {
   const grid = document.getElementById("hourGrid");
   grid.innerHTML = "";
-
   HOURS.forEach(h => {
     const done = !!dayData[h];
     const div = document.createElement("div");
     div.className = "card" + (done ? " done" : "");
-    div.innerHTML = `
-      <div class="hour">${h}</div>
-      <div class="state">${done ? "已打卡" : "未打卡"}</div>
-    `;
+    div.innerHTML = `<div class="hour">${h}</div><div class="state">${done ? "已打卡" : "未打卡"}</div>`;
     div.onclick = () => openModal(h);
     grid.appendChild(div);
   });
@@ -360,12 +385,10 @@ function renderHours() {
 function updateSummary() {
   const doneCount = Object.keys(dayData).length;
   document.getElementById("statusText").textContent =
-    `未达标 ${doneCount}/${TARGET}`;
-
+    `${doneCount >= TARGET ? "已达标" : "未达标"} ${doneCount}/${TARGET}`;
   const remain = Math.max(0, TARGET - doneCount);
   document.getElementById("progressText").textContent =
-    `距达标还差 ${remain} 小时`;
-
+    remain > 0 ? `距达标还差 ${remain} 小时` : "今日已达标";
   document.getElementById("progressFill").style.width =
     Math.min(100, doneCount / TARGET * 100) + "%";
 }
@@ -373,7 +396,6 @@ function updateSummary() {
 function openModal(hour) {
   selectedHour = hour;
   document.getElementById("modalMask").style.display = "flex";
-
   if (dayData[hour]) {
     document.getElementById("modalTitle").textContent = "取消打卡";
     document.getElementById("studyType").value = dayData[hour].type || "其他";
@@ -389,13 +411,22 @@ function closeModal() {
   document.getElementById("modalMask").style.display = "none";
 }
 
+function openInfo(title, html) {
+  document.getElementById("infoTitle").textContent = title;
+  document.getElementById("infoContent").innerHTML = html;
+  document.getElementById("infoModal").style.display = "flex";
+}
+
+function closeInfo() {
+  document.getElementById("infoModal").style.display = "none";
+}
+
 async function saveDayToCloud() {
   if (!currentUser) {
     localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
-    showToast("未登录，仅保存在本地");
+    showToast("仅保存在本地");
     return;
   }
-
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/checkin_days`, {
       method: "POST",
@@ -412,17 +443,15 @@ async function saveDayToCloud() {
         updated_at: new Date().toISOString()
       })
     });
-
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.message || "云端保存失败");
     }
-
     localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
     showToast("云端同步成功");
   } catch (e) {
     localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
-    showToast("云端同步失败：" + e.message + "，本地已保存");
+    showToast("云端失败，已存本地");
   }
 }
 
@@ -434,7 +463,6 @@ async function loadDayFromCloud() {
   updateSummary();
 
   if (!currentUser) return;
-
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/checkin_days?user_id=eq.${currentUser.id}&date=eq.${currentDate}&select=payload`,
@@ -445,73 +473,54 @@ async function loadDayFromCloud() {
         }
       }
     );
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || "读取失败");
-    }
-
+    if (!res.ok) throw new Error("读取失败");
     const data = await res.json();
     if (data.length > 0 && data[0].payload) {
       dayData = data[0].payload;
       localStorage.setItem(`checkin_${currentDate}`, JSON.stringify(dayData));
     }
-
     renderHours();
     updateSummary();
   } catch (e) {
-    showToast("云端读取失败：" + e.message);
+    showToast("云端读取失败");
   }
 }
 
 async function loginOrRegister() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
-
   if (!email || !password) {
     showToast("请输入邮箱和密码");
     return;
   }
-
   try {
     let res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "apikey": SUPABASE_ANON_KEY
-      },
+      headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY },
       body: JSON.stringify({ email, password })
     });
-
     let data = await res.json();
-
     if (!res.ok && data.error === "invalid_credentials") {
       res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPABASE_ANON_KEY
-        },
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY },
         body: JSON.stringify({ email, password })
       });
       data = await res.json();
     }
-
     if (!res.ok) {
       throw new Error(data.msg || data.error_description || data.error || "登录失败");
     }
-
     if (!data.access_token) {
       throw new Error("注册成功，请先确认邮箱");
     }
-
     currentUser = data;
     localStorage.setItem("sb_token", JSON.stringify(data));
     document.getElementById("userEmail").textContent = email;
-    document.getElementById("logoutBtn").style.display = "block";
-    document.getElementById("loginArea").style.display = "none";
-    showToast("登录成功");
+    enterMain();
+    updateClock();
     await loadDayFromCloud();
+    showToast("登录成功");
   } catch (e) {
     showToast(e.message);
   }
@@ -520,21 +529,20 @@ async function loginOrRegister() {
 function logout() {
   currentUser = null;
   localStorage.removeItem("sb_token");
-  document.getElementById("userEmail").textContent = "未登录";
-  document.getElementById("logoutBtn").style.display = "none";
-  document.getElementById("loginArea").style.display = "block";
-  showToast("已退出登录");
+  document.getElementById("email").value = "";
+  document.getElementById("password").value = "";
+  exitToLogin();
+  showToast("已退出");
 }
 
 async function restoreLogin() {
   const saved = localStorage.getItem("sb_token");
   if (!saved) return;
-
   try {
     currentUser = JSON.parse(saved);
     document.getElementById("userEmail").textContent = currentUser.email || "已登录";
-    document.getElementById("logoutBtn").style.display = "block";
-    document.getElementById("loginArea").style.display = "none";
+    enterMain();
+    updateClock();
     await loadDayFromCloud();
   } catch {
     localStorage.removeItem("sb_token");
@@ -544,11 +552,11 @@ async function restoreLogin() {
 document.getElementById("loginBtn").onclick = loginOrRegister;
 document.getElementById("logoutBtn").onclick = logout;
 document.getElementById("cancelModal").onclick = closeModal;
+document.getElementById("closeInfo").onclick = closeInfo;
 
 document.getElementById("saveModal").onclick = async () => {
   const type = document.getElementById("studyType").value;
   const content = document.getElementById("studyContent").value.trim();
-
   if (dayData[selectedHour]) {
     delete dayData[selectedHour];
   } else {
@@ -558,7 +566,6 @@ document.getElementById("saveModal").onclick = async () => {
     }
     dayData[selectedHour] = { type, content };
   }
-
   closeModal();
   renderHours();
   updateSummary();
@@ -566,24 +573,17 @@ document.getElementById("saveModal").onclick = async () => {
 };
 
 document.getElementById("monthBtn").onclick = () => {
-  document.getElementById("historyPanel").style.display = "none";
-  document.getElementById("monthPanel").style.display = "block";
   const count = Object.keys(dayData).length;
-  document.getElementById("monthContent").innerHTML =
-    `<div class="record-item">今天：${count} 小时</div>`;
+  openInfo("本月统计", `<div class="record-item">今天：${count} 小时</div>`);
 };
 
 document.getElementById("historyBtn").onclick = () => {
-  document.getElementById("monthPanel").style.display = "none";
-  document.getElementById("historyPanel").style.display = "block";
-  document.getElementById("historyContent").innerHTML =
-    `<div class="record-item">当前日期：${currentDate}</div>`;
+  openInfo("历史记录", `<div class="record-item">当前日期：${currentDate}</div>`);
 };
 
-updateClock();
-setInterval(updateClock, 1000);
-loadDayFromCloud();
+exitToLogin();
 restoreLogin();
+setInterval(updateClock, 1000);
 </script>
 
 </body>
