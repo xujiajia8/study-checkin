@@ -17,7 +17,6 @@
     overflow: hidden;
   }
 
-  /* 登录页 */
   #loginPage {
     height: 100vh;
     display: flex;
@@ -52,7 +51,6 @@
     cursor: pointer;
   }
 
-  /* 主页：严格一屏 */
   #mainContent {
     display: none;
     height: calc(100vh - 20px);
@@ -251,7 +249,6 @@
   .save-btn { background: #2563eb; color: #fff; }
   .cancel-btn { background: #f3f4f6; }
 
-  /* 统计 / 历史 弹窗内容 */
   .info-body { overflow: auto; flex: 1; min-height: 0; }
 
   .mnav {
@@ -269,6 +266,10 @@
     font-size: 16px;
     cursor: pointer;
   }
+  .mnav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
   .mnav-title { font-size: 15px; font-weight: 700; }
 
   .msum {
@@ -278,38 +279,60 @@
     border-radius: 8px;
     padding: 6px 8px;
     margin-bottom: 8px;
+    line-height: 1.6;
   }
+  .msum .mtypes-all { color: #2563eb; }
 
   .mrow {
+    border-bottom: 1px solid #f0f1f3;
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+  .mrow.today { background: #f0f9ff; border-radius: 6px; }
+  .mrow-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 5px 4px;
-    border-bottom: 1px solid #f0f1f3;
-    font-size: 12px;
   }
-  .mrow.today { background: #f0f9ff; border-radius: 6px; }
   .mrow .md { color: #374151; }
   .mrow .md em { font-style: normal; color: #9ca3af; margin-left: 3px; }
   .mrow .mh { color: #2563eb; font-weight: 600; }
   .mrow .ok { color: #16a34a; }
-  .mrow .no { color: #9ca3af; }
+  .mrow .no { color: #dc2626; font-weight: 600; }
+  .mtypes {
+    margin-top: 3px;
+    font-size: 11px;
+    color: #6b7280;
+    line-height: 1.5;
+  }
+  .mtypes span { margin-right: 8px; white-space: nowrap; }
+  .mtypes .tname { color: #9ca3af; }
 
-  .hswitch { display: flex; gap: 6px; margin-bottom: 8px; }
+  .hswitch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
   .hswitch button {
-    flex: 1;
-    padding: 7px;
+    padding: 7px 10px;
     border: 1px solid #d1d5db;
     background: #f9fafb;
     border-radius: 8px;
     font-size: 13px;
     cursor: pointer;
   }
-  .hswitch button.active {
-    background: #2563eb;
-    color: #fff;
-    border-color: #2563eb;
+  .hswitch button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .hswitch .htitle {
+    font-size: 14px;
+    font-weight: 700;
+    flex: 1;
+    text-align: center;
   }
 
   .hitem {
@@ -419,10 +442,11 @@ let currentDate = "";
 let dayData = {};
 let selectedHour = "";
 let selectedType = "背单词";
+let isCancelMode = false;
 
-let allData = {};          // 所有日期：date -> { 时段: {type, content} }
-let monthCursor = new Date();  // 月统计当前查看的月份
-let historyOffset = 0;         // 0=今天 1=昨天
+let allData = {};
+let monthCursor = new Date();
+let historyOffset = 0;
 
 function pad2(n) { return String(n).padStart(2, "0"); }
 
@@ -431,6 +455,12 @@ function keyOf(dateObj) {
 }
 
 function todayKey() { return keyOf(new Date()); }
+
+function isCurrentMonth() {
+  const now = new Date();
+  return monthCursor.getFullYear() === now.getFullYear() &&
+         monthCursor.getMonth() === now.getMonth();
+}
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -491,14 +521,17 @@ function openModal(hour) {
   document.getElementById("modalMask").style.display = "flex";
 
   if (dayData[hour]) {
+    isCancelMode = true;
     document.getElementById("modalTitle").textContent = "取消打卡";
     selectedType = dayData[hour].type || "其他";
     document.getElementById("studyContent").value = dayData[hour].content || "";
+    document.getElementById("studyContent").placeholder = "请填写取消原因";
   } else {
+    isCancelMode = false;
     document.getElementById("modalTitle").textContent = "填写学习内容";
     selectedType = "背单词";
-    // 自动填入默认学习类型
-    document.getElementById("studyContent").value = "背单词";
+    document.getElementById("studyContent").value = "";
+    document.getElementById("studyContent").placeholder = "填写学习内容";
   }
   updateTypeButtons();
 }
@@ -506,8 +539,6 @@ function openModal(hour) {
 function closeModal() {
   document.getElementById("modalMask").style.display = "none";
 }
-
-/* ============ 本地 + 云端全部记录 ============ */
 
 function readAllLocal() {
   const result = {};
@@ -554,8 +585,6 @@ async function loadAllRecords() {
   }
 }
 
-/* ============ 弹窗 ============ */
-
 function openInfo(title, html) {
   document.getElementById("infoTitle").textContent = title;
   document.getElementById("infoContent").innerHTML = html;
@@ -566,19 +595,41 @@ function closeInfo() {
   document.getElementById("infoModal").style.display = "none";
 }
 
-/* ============ 月统计 ============ */
+function countByType(rec) {
+  const map = {};
+  Object.keys(rec || {}).forEach(h => {
+    const item = rec[h];
+    let type = "其他";
+    if (item && typeof item === "object" && item.type) {
+      type = item.type;
+    }
+    map[type] = (map[type] || 0) + 1;
+  });
+  return map;
+}
+
+function typeText(map) {
+  const names = Object.keys(map);
+  if (!names.length) return "";
+  return names
+    .map(n => `<span><span class="tname">${n}</span> ${map[n]}小时</span>`)
+    .join("");
+}
 
 function renderMonthView() {
   const y = monthCursor.getFullYear();
   const m = monthCursor.getMonth();
+  const now = new Date();
   const lastDay = new Date(y, m + 1, 0).getDate();
   const today = todayKey();
+  const maxDay = isCurrentMonth() ? now.getDate() : lastDay;
 
   let totalHours = 0;
   let metDays = 0;
+  const monthType = {};
   let rows = "";
 
-  for (let d = 1; d <= lastDay; d++) {
+  for (let d = 1; d <= maxDay; d++) {
     const dateObj = new Date(y, m, d);
     const key = keyOf(dateObj);
     const rec = allData[key] || {};
@@ -587,26 +638,38 @@ function renderMonthView() {
     const met = hours >= TARGET;
     if (met) metDays++;
 
+    const dayTypes = countByType(rec);
+    Object.keys(dayTypes).forEach(t => {
+      monthType[t] = (monthType[t] || 0) + dayTypes[t];
+    });
+
     rows += `
       <div class="mrow${key === today ? " today" : ""}">
-        <span class="md">${d}日<em>${WEEK[dateObj.getDay()]}</em></span>
-        <span class="mh">${hours} 小时</span>
-        <span class="${met ? "ok" : "no"}">${met ? "已达标" : "未达标"}</span>
+        <div class="mrow-top">
+          <span class="md">${d}日<em>${WEEK[dateObj.getDay()]}</em></span>
+          <span class="mh">${hours} 小时</span>
+          <span class="${met ? "ok" : "no"}">${met ? "已达标" : "未达标"}</span>
+        </div>
+        ${hours ? `<div class="mtypes">${typeText(dayTypes)}</div>` : ""}
       </div>`;
   }
+
+  const monthTypeText = typeText(monthType);
+  const nextDisabled = isCurrentMonth() ? "disabled" : "";
 
   openInfo("月统计", `
     <div class="mnav">
       <button class="mnav-btn" data-nav="prev">‹</button>
       <span class="mnav-title">${y}年${m + 1}月</span>
-      <button class="mnav-btn" data-nav="next">›</button>
+      <button class="mnav-btn" data-nav="next" ${nextDisabled}>›</button>
     </div>
-    <div class="msum">本月累计 ${totalHours} 小时 · 达标 ${metDays} 天 / ${lastDay} 天</div>
+    <div class="msum">
+      本月累计 ${totalHours} 小时 · 达标 ${metDays} 天 / ${maxDay} 天
+      ${monthTypeText ? `<div class="mtypes-all">${monthTypeText}</div>` : ""}
+    </div>
     <div>${rows}</div>
   `);
 }
-
-/* ============ 历史记录（今天 / 昨天） ============ */
 
 function renderHistoryView(offset) {
   const d = new Date();
@@ -622,27 +685,39 @@ function renderHistoryView(offset) {
     HOURS.forEach(h => {
       const item = rec[h];
       if (!item) return;
-      const text = typeof item === "string" ? item : (item.content || "");
+
       const type = typeof item === "string" ? "" : (item.type || "");
+      const content = typeof item === "string" ? item : (item.content || "");
+
+      let displayText;
+      if (type && content === type) {
+        displayText = type;
+      } else if (type) {
+        displayText = `${type}：${content || "—"}`;
+      } else {
+        displayText = content || "—";
+      }
+
       items += `
         <div class="hitem">
           <span class="ht">${h}</span>
-          <span class="hc">${type ? type + "：" : ""}${text || "—"}</span>
+          <span class="hc">${displayText}</span>
         </div>`;
     });
   }
 
+  const nextDisabled = offset === 0 ? "disabled" : "";
+
   openInfo("历史记录", `
     <div class="hswitch">
-      <button data-day="0" class="${offset === 0 ? "active" : ""}">今天</button>
-      <button data-day="1" class="${offset === 1 ? "active" : ""}">昨天</button>
+      <button data-hnav="prev">‹</button>
+      <span class="htitle">${key} ${WEEK[d.getDay()]}</span>
+      <button data-hnav="next" ${nextDisabled}>›</button>
     </div>
-    <div class="msum">${key} ${WEEK[d.getDay()]} · ${doneHours} 小时 · ${doneHours >= TARGET ? "已达标" : "未达标"}</div>
+    <div class="msum">${doneHours} 小时 · ${doneHours >= TARGET ? "已达标" : "未达标"}</div>
     <div>${items}</div>
   `);
 }
-
-/* ============ 云端读写 ============ */
 
 async function saveDayToCloud() {
   allData[currentDate] = dayData;
@@ -714,8 +789,6 @@ async function loadDayFromCloud() {
   }
 }
 
-/* ============ 登录 / 退出 ============ */
-
 async function loginOrRegister() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
@@ -782,8 +855,6 @@ async function restoreLogin() {
   }
 }
 
-/* ============ 事件绑定 ============ */
-
 document.getElementById("loginBtn").onclick = loginOrRegister;
 document.getElementById("logoutBtn").onclick = logout;
 document.getElementById("cancelModal").onclick = closeModal;
@@ -792,21 +863,19 @@ document.getElementById("closeInfo").onclick = closeInfo;
 document.getElementById("typeList").addEventListener("click", e => {
   const btn = e.target.closest(".type-btn");
   if (!btn) return;
-
   selectedType = btn.dataset.type;
   updateTypeButtons();
-
-  // 未打卡时，自动把学习类型填入内容框
-  if (!dayData[selectedHour]) {
-    document.getElementById("studyContent").value = selectedType;
-  }
 });
 
 document.getElementById("saveModal").onclick = async () => {
   const type = selectedType;
   const content = document.getElementById("studyContent").value.trim();
 
-  if (dayData[selectedHour]) {
+  if (isCancelMode) {
+    if (!content) {
+      showToast("请填写取消原因");
+      return;
+    }
     delete dayData[selectedHour];
   } else {
     if (!content) {
@@ -836,21 +905,24 @@ document.getElementById("historyBtn").onclick = async () => {
 
 document.getElementById("infoContent").addEventListener("click", e => {
   const nav = e.target.closest("[data-nav]");
-  if (nav) {
+  if (nav && !nav.disabled) {
     const y = monthCursor.getFullYear();
     const m = monthCursor.getMonth();
     monthCursor = new Date(y, m + (nav.dataset.nav === "prev" ? -1 : 1), 1);
     renderMonthView();
     return;
   }
-  const dayBtn = e.target.closest("[data-day]");
-  if (dayBtn) {
-    historyOffset = Number(dayBtn.dataset.day);
+
+  const hnav = e.target.closest("[data-hnav]");
+  if (hnav && !hnav.disabled) {
+    if (hnav.dataset.hnav === "prev") {
+      historyOffset++;
+    } else if (historyOffset > 0) {
+      historyOffset--;
+    }
     renderHistoryView(historyOffset);
   }
 });
-
-/* ============ 启动 ============ */
 
 exitToLogin();
 restoreLogin();
